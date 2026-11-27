@@ -2,6 +2,9 @@
 import PageHead from '@/components/PageHead.astro'
 import SkillCatalog from '@/components/react/SkillCatalog'
 import Layout from '@/layouts/Layout.astro'
+import { loadCatalog } from '@/lib/skill-catalog'
+
+const { categories } = loadCatalog()
 
 const title = 'Agent skills catalog: 9,578 skills from 80 GitHub repos'
 const description =
@@ -24,6 +27,20 @@ const description =
       </p>
     </header>
 
+    <nav aria-labelledby="browse-categories" class="flex flex-col gap-3">
+      <h2 id="browse-categories" class="text-lg font-semibold">Browse by category</h2>
+      <ul class="flex flex-wrap gap-1.5">
+        {categories.map((c) => (
+          <li>
+            <a href={`/skills/${c.slug}/`} class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-sm text-muted-foreground hover:text-foreground">
+              {c.name} <span class="font-mono text-xs">{c.skills.length.toLocaleString('en-US')}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+
+    <h2 class="text-lg font-semibold">Search all skills</h2>
     <SkillCatalog client:load />
   </section>
 </Layout>

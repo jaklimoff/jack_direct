@@ -50,7 +50,7 @@ test.describe('Blog Content Verification', () => {
     await page.waitForLoadState('networkidle');
 
     const title = await page.locator('h1').first().textContent();
-    expect(title).toContain('Wild West of AI Protocols');
+    expect(title).toContain('AI Agent Protocols Survived the Wild West');
 
     const paragraphs = await page.locator('p').count();
     expect(paragraphs).toBeGreaterThan(0);

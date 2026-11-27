@@ -15,7 +15,7 @@ Open [localhost:1234](http://localhost:1234).
 
 ## Stack
 
-- **Framework**: [Astro](https://astro.build/) with static output, deployed to Cloudflare Pages
+- **Framework**: [Astro](https://astro.build/) with static output, deployed to GitHub Pages on push to `main` (`.github/workflows/deploy.yml`)
 - **Styling**: [Tailwind CSS 4](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/) components
 - **Content**: [MDX](https://mdxjs.com/) with content collections, Zod validation
 - **Code blocks**: [Expressive Code](https://expressive-code.com/) (line numbers, collapsible sections, dual themes)

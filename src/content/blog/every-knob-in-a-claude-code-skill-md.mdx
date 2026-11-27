@@ -2,7 +2,7 @@
 title: "Claude Code SKILL.md Frontmatter: Every Field Explained"
 description: "Claude Code SKILL.md frontmatter reference: all 20 fields, the context: fork and agent pair, body templating, and the bugs you'll hit in practice."
 date: 2026-04-26
-updated: 2026-10-16
+updated: 2026-11-27
 image: /content/images/covers/every-knob-in-a-claude-code-skill-md.png
 authors:
   - jack-klimov
@@ -223,6 +223,40 @@ In April there were three to plan around. As of v2.1.301, here's where each stan
 [#25380](https://github.com/anthropics/claude-code/issues/25380): the validator warned on legitimate Claude Code extensions because it only knew the open-standard subset. Closed in February 2026, and `claude plugin validate` now passes every documented field. Its blind spot flipped: it won't flag fields that don't exist.
 
 The name trap: still real, but louder. Claude Code no longer requires `name:` to match the directory, and it refuses hidden characters, `<` and `>` with a startup notice instead of silence. The strict rules (lowercase, hyphens, ≤64 chars, no "anthropic" or "claude") now bite when you upload to claude.ai or the Skills API, and that fails with an error. Two folder names are reserved in Claude Code: `synced` and `anthropic-skills`. Check `/skills` after every rename anyway.
+
+## What Do the Common SKILL.md Errors Mean?
+
+Many searches that land on this page are an error message pasted whole. These are the ones Claude Code 2.1.332 prints, word for word, and what each one wants from you.
+
+**`No frontmatter block found. Add YAML frontmatter between --- delimiters at the top of the file to set description and other metadata.`**
+
+`claude plugin validate` found no `---` block at the top of SKILL.md and flags it as a warning. Add the block anyway: `description` is the trigger signal from the identity knobs above, and without the block you don't control it. The usual cause is text above the first `---`, a `# Title` heading most often, or a closing `---` that's missing. A skill served by an MCP server fails the same check with a different message: `the file has no frontmatter block: it must open with a "---" line and close with another`.
+
+**`Frontmatter must be a YAML mapping (key: value pairs), got an array.`**
+
+The block is there, but YAML reads it as a list. One dash in front of the first key is enough to cause it. For a skill from an MCP server the same problem reads `the frontmatter is empty or is not a YAML mapping`.
+
+```yaml
+---
+# wrong: the dash makes this a list
+- name: release-notes
+  description: Use when writing release notes.
+---
+```
+
+```yaml
+---
+# right: every field is a top-level key
+name: release-notes
+description: Use when writing release notes.
+---
+```
+
+**A `description` over 1,024 characters**
+
+The open spec caps `description` at 1,024 characters. In 2.1.332, `claude plugin validate` passes an 1,100-character description without a warning, so the cap bites later, when you upload the skill to claude.ai or the Skills API. Trim it before that. The live listing cuts `description` plus `when_to_use` at 1,536 characters anyway, so the extra text was never doing much.
+
+To see how other authors fill these fields, browse [9,578 published skills by category](/skills/).
 
 ## The Two Knobs You Should Reach For This Week
 

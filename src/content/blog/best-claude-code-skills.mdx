@@ -66,7 +66,7 @@ One rule for everything below: a skill is instructions your agent follows, and s
 
 ### git-guardrails-claude-code
 
-[mattpocock/skills](https://github.com/mattpocock/skills/blob/main/skills/misc/git-guardrails-claude-code/SKILL.md). It installs a `PreToolUse` hook that blocks `git push`, `reset --hard`, `clean -f`, `branch -D`, `checkout .`, and `restore .`, then tests the hook with a fake push. The match is plain text on the command, so it blocks every push, forced or not, and even a commit message that mentions one. Needs `jq`.
+[mattpocock/skills](https://github.com/mattpocock/skills/blob/main/skills/misc/git-guardrails-claude-code/SKILL.md). It installs a [`PreToolUse` hook](/blog/claude-code-hooks-complete-guide/) that blocks `git push`, `reset --hard`, `clean -f`, `branch -D`, `checkout .`, and `restore .`, then tests the hook with a fake push. The match is plain text on the command, so it blocks every push, forced or not, and even a commit message that mentions one. Needs `jq`.
 
 Want more than git? [careful](https://github.com/garrytan/gstack/blob/main/careful/SKILL.md) from gstack asks before `rm -rf`, `DROP TABLE`, `kubectl delete`, and similar, and refuses a force push to the default branch or `rm -r` on `/` or `~` outright. It comes with the whole gstack install, which also turns on an hourly update check against GitHub.
 
@@ -242,7 +242,7 @@ Malware exists. A peer-reviewed study of 98,380 skills from two registries confi
 
 Some skills are attack tools on purpose. NousResearch/hermes-agent ships an optional skill, `godmode`, whose description starts with "Jailbreak LLMs". It's red-teaming tooling for Hermes Agent, and it isn't installed by default. I'm not linking it.
 
-The [full catalog of 9,578 skills](/skills/) has search and 19 categories. If you're writing your own skills, here's [every frontmatter field a SKILL.md takes](/blog/every-knob-in-a-claude-code-skill-md/).
+The [full catalog of 9,578 skills](/skills/) has search and [19 categories](/skills/#browse-categories), from [security](/skills/security/) to [multi-agent](/skills/multi-agent/). If you're writing your own skills, here's [every frontmatter field a SKILL.md takes](/blog/every-knob-in-a-claude-code-skill-md/).
 
 [^tob]: Trail of Bits, "The sorry state of skill distribution", 2026-06-03. https://blog.trailofbits.com/2026/06/03/the-sorry-state-of-skill-distribution/
 [^carey]: Dachary Carey, "Agent skill mega-repo woes", 2026-03-13. https://dacharycarey.com/2026/03/13/agent-skill-mega-repo-woes/

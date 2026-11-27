@@ -1,0 +1,103 @@
+---
+import PageHead from '@/components/PageHead.astro'
+import Layout from '@/layouts/Layout.astro'
+import { POST_URL, fmtK, loadCatalog, type CatalogCategory } from '@/lib/skill-catalog'
+
+export function getStaticPaths() {
+  return loadCatalog().categories.map((category) => ({
+    params: { category: category.slug },
+    props: { category },
+  }))
+}
+
+const SHOWN = 200
+const { category } = Astro.props as { category: CatalogCategory }
+const { date, categories } = loadCatalog()
+
+const n = category.skills.length
+const nFmt = n.toLocaleString('en-US')
+const shown = category.skills.slice(0, SHOWN)
+const picks = category.skills.filter((s) => s.pick).length
+const catalogUrl = `/skills/?cat=${category.index}`
+const label = category.name === 'Other' ? 'Other agent' : category.name
+
+const title = `${label} skills: ${nFmt} SKILL.md files for Claude Code and coding agents`
+const description = `${category.name === 'Other' ? `${nFmt} uncategorized agent skills` : `${nFmt} agent skills in the ${category.name} category`} from ${category.repoCount} GitHub repos, for Claude Code, Codex and other coding agents, most-copied first.`
+---
+<Layout class="max-w-4xl" title={title} description={description}>
+  <PageHead slot="head" title={title} />
+
+  <section class="flex flex-col gap-6 py-8">
+    <nav aria-label="Breadcrumb" class="text-sm text-muted-foreground">
+      <a href="/skills/" class="underline underline-offset-4 hover:text-foreground">Agent skills catalog</a>
+      <span aria-hidden="true"> / </span>
+      <span>{category.name}</span>
+    </nav>
+
+    <header class="flex flex-col gap-3">
+      <h1 class="text-3xl font-bold sm:text-4xl">{label} skills for Claude Code and other coding agents</h1>
+      <p class="max-w-[68ch] leading-relaxed text-muted-foreground">
+        {nFmt} <code>SKILL.md</code> files in this category from {category.repoCount} GitHub repos, pulled on {date}.
+        A model sorted them by each skill's name and description, so the category is a lead, not a review.
+        The most-copied skills come first, then the ones from repos with more stars.
+        {picks > 0 && (
+          <>
+            {' '}{picks === 1 ? 'One of them is' : `${picks} of them are`} in
+            <a href={POST_URL} class="underline underline-offset-4 hover:text-foreground">the skills I'd actually install</a>.
+          </>
+        )}
+      </p>
+      <p class="max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
+        Most skills here come from {category.topRepos.map((r, i) => (<>{i > 0 && (i < category.topRepos.length - 1 ? ', ' : category.topRepos.length > 2 ? ', and ' : ' and ')}<a href={`https://github.com/${r.repo}`} rel="noreferrer noopener" class="font-mono underline underline-offset-4 hover:text-foreground">{r.repo}</a>{` (${r.count})`}</>))}.
+        {n > SHOWN ? (
+          <> This page lists the top {SHOWN}. <a href={catalogUrl} class="underline underline-offset-4 hover:text-foreground">The full catalog</a> has all {nFmt}, with search.</>
+        ) : (
+          <> <a href={catalogUrl} class="underline underline-offset-4 hover:text-foreground">The full catalog</a> has search and the other categories.</>
+        )}
+        {' '}Read a skill before you install it: a skill is instructions your agent follows, and some ship scripts.
+      </p>
+    </header>
+
+    <ul class="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+      {shown.map((s) => (
+        <li class="flex flex-col gap-1.5 px-4 py-3">
+          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <h2 class="font-mono text-sm font-semibold">
+              <a href={s.url} rel="noreferrer noopener" class="text-foreground hover:text-primary">{s.name}</a>
+            </h2>
+            {s.pick && (
+              <a href={`${POST_URL}#${s.pick}`} class="rounded-md bg-accent px-1.5 py-0.5 text-xs font-medium text-accent-foreground hover:underline">
+                ★ in the post
+              </a>
+            )}
+            <span class="font-mono text-xs text-muted-foreground">{s.repo} · {fmtK(s.stars)}★</span>
+          </div>
+          <p class="text-sm leading-relaxed text-muted-foreground">{s.desc}</p>
+          {s.copies > 0 && (
+            <p class="text-xs text-faint">also in {s.copies} other {s.copies === 1 ? 'repo' : 'repos'}</p>
+          )}
+        </li>
+      ))}
+    </ul>
+
+    {n > SHOWN && (
+      <p class="text-sm text-muted-foreground">
+        {(n - SHOWN).toLocaleString('en-US')} more in
+        <a href={catalogUrl} class="underline underline-offset-4 hover:text-foreground">the full catalog</a>.
+      </p>
+    )}
+
+    <nav aria-labelledby="other-categories" class="flex flex-col gap-3">
+      <h2 id="other-categories" class="text-lg font-semibold">Other categories</h2>
+      <ul class="flex flex-wrap gap-1.5">
+        {categories.filter((c) => c.slug !== category.slug).map((c) => (
+          <li>
+            <a href={`/skills/${c.slug}/`} class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-sm text-muted-foreground hover:text-foreground">
+              {c.name} <span class="font-mono text-xs">{c.skills.length.toLocaleString('en-US')}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </section>
+</Layout>
