@@ -1,0 +1,224 @@
+---
+title: "Skills vs Subagents: Most Agent Roles Don't Need Their Own Agent"
+description: "Skills vs subagents, with evidence: which agent roles become skills, which become plain code, and when a separate agent pays. Checked against about 160 sources."
+date: 2026-12-04
+image: /content/images/covers/skills-vs-subagents.png
+social: /content/images/covers/skills-vs-subagents-social.png
+authors:
+  - jack-klimov
+tags:
+  - agents
+  - claude-code
+  - skills
+featured: true
+draft: false
+---
+
+{/* map: intro / what is inside a role / where each role went in my system / can a skill replace a specialist agent / why keep the reviewer separate / choreography or orchestration / is the bureaucracy real / are role-based agent teams going away / skills vs subagents: the short version */}
+
+The popular advice for coding agents is to hire a team: a planner, an architect, a coder, a tester, and a reviewer, each one its own agent. My answer to skills vs subagents: most of those roles are skills or plain code, and the two agents you can't fold away are the one that writes the code and the one that reviews it.
+
+I tried building teams like that a long time ago, like everyone, and quickly saw that the agents breed pointless bureaucracy with no gain in quality. The rule came out of that, and it has one more part: where work has to be coordinated, I often prefer choreography to an orchestrator.
+
+Before publishing the rule, I checked it. A research run read about 160 sources, most of them from 2026, with one instruction: test the rule, don't confirm it. The design held. All four of my reasons came back narrower than I had stated them, and two needed a real correction.
+
+## What Is Inside a Role?
+
+A role in an agent team bundles four things: a persona ("you are a senior QA engineer"), knowledge of how to do the job, a fixed procedure, and a boundary. The boundary is the role's own context window, its own tools, and sometimes its own model.
+
+Take the bundle apart and only one part needs an agent.
+
+- **The persona doesn't buy accuracy.** In an EMNLP 2026 study even the shortest expert persona scored 68.0% on MMLU against 71.6% for the plain model. Longer personas helped in five of eight kinds of open-ended task, and coding was one of the three where they lost.[^9] A Wharton report found that personas "generally did not improve accuracy relative to a no-persona baseline".[^10] The research found no test of personas on real coding tasks.
+- **The knowledge is a skill**: a folder of instructions and scripts the agent loads when it needs them.
+- **The fixed procedure is code.** A step with one correct way should not be done by a model, because a model that does it by hand will one day skip a part.
+- **The boundary is the agent.** Claude Code's docs describe a subagent as having "its own context window with a custom system prompt, specific tool access, and your permission rules", while a loaded skill "stays in context across turns".[^11] That boundary is the one thing a separate agent gives you that a skill can't.
+
+So the question for every role on the org chart is which of the four it really is.
+
+## Where Did Each Role Go in My System?
+
+My private system runs coding agents on my own projects. A loop takes a ready task from a board, starts a builder, runs the project's check, sends the diff to a reviewer, and lands the change. Here is the classic team mapped onto it, as the system is set up for its own repo.
+
+| Role in the classic team | In my system | Kind |
+|---|---|---|
+| Product owner, project manager | Me, in my own session, with a skill for planning the work | Skill |
+| Planner, architect | Me, with a skill for refining a task: a description in a fixed template and acceptance checks before a builder sees it | Skill |
+| Developer | The builder | Agent |
+| Tester | The project's check command, run by the loop | Code |
+| Code reviewer | The reviewer: read-only tools, up to three rounds | Agent |
+| Integrator | The loop: claim, branch, check, and land | Code |
+| Release manager | A program behind a Release button | Code |
+| Someone to watch the runs | A watchdog program that files each problem on the board as a task | Code |
+
+Two roles in the loop are agents: the builder writes the code and the reviewer reads the diff. Five skills cover the rest of the thinking: planning, refining tasks, audits, and how a session reports and asks an agent. All five load in my own sessions. The agents in the loop load none of them: the loop writes their instructions into each brief. Everything else on a task's path is ordinary code with no model in it.
+
+Two lines from the system's design doc explain the split. The first: "A fixed step is code. [...] The model decides when; the code decides how." The second: "The reviewer never sees the builder's reasoning. An independent review finds bugs that the builder explains away."
+
+The config has four more agent roles at the edges, and each one exists for a boundary.
+
+| Edge agent | What it does | Its boundary |
+|---|---|---|
+| Product owner agent | Answers the requests that other agents send | Read-only tools, no token for the board |
+| Auditor | Splits an audit into reading jobs and merges the results | Its own context for a long read |
+| Scouts, up to five | Read code in parallel for the auditor | A smaller model |
+| First-look agent | Reads each escalation, may run one test file, and can send the task around the loop once more | No tool that writes a file |
+
+The product owner is on both lists: the planning is me with a skill, and the agent only answers other agents. The auditor is the one place where a model hands out work, and that work is reading only. The auditor and the scouts can write files, and their instructions limit that to their own result files.
+
+## Skills vs Subagents: Can a Skill Replace a Specialist Agent?
+
+Sometimes, and the conditions are narrow.
+
+The one head-to-head test I found is from Cornell and Microsoft Research: 64 tasks, 7 models. With human-curated packages, "agent skills match or outperform subagents across all models". With procedural packages and input/output contracts, subagents won, and the gain was largest for smaller models. Those packages were distilled from solved runs of the same 64 tasks, so that win may be flattered.[^12]
+
+Whether a skill helps at all depends on what is in it. On SkillsBench, curated skills raised the mean pass rate from 33.9% to 50.5% across 87 tasks. Skills the agents wrote for themselves, tested on three of the 18 setups, scored 8.1 to 11.5 points below no skill.[^13] On SWE-Skills-Bench, 98 public skills moved the pass ratio from 76.6% to 76.9%, and 92 of the 98 had no significant effect.[^14]
+
+The two results agree. A skill pays when it carries something the model can't work out alone, like your project's conventions. A generic "think like an architect" skill is the persona again.
+
+The weak point is loading. A skill the agent must decide to load is a maybe. With 1,000 irrelevant skills installed, three open-weight agents loaded the right skill 27.4% of the time, down from 73.6%. Asked only to pick skills from the same library, as a step of its own before the task, the same models still found 73.9%.[^15] In Vercel's Next.js evals the skill was never invoked in 56% of cases.[^16]
+
+So a role becomes a skill when three things hold: the content is specific to your project, the catalog is small, and loading is a step of its own, not something the agent may or may not do in the middle of a task. A step that must run gets called by name, in code. That goes one step past what the study tested: there a model still made the pick.
+
+## Why Keep the Reviewer as a Separate Agent?
+
+This is the first place the research corrected me.
+
+My reason was independence: a reviewer that never saw the builder's reasoning finds what the builder explains away. The closest controlled test of that idea put a fresh-session review at 28.6 F1 and a review inside the same session at 27.1, on 150 errors injected into code, technical documents, and presentation scripts. That is 1.5 points, and it is not significant (p=0.26). On the ten code samples alone the fresh session led by 3.7 points, with no test of its own.[^17] A fresh context alone buys little.
+
+Who reviews matters more. One study ran 116 programming tasks through two models, each as writer and as reviewer.[^18]
+
+| Writer | Alone | Reviews its own draft | Reviewed by the other model |
+|---|---|---|---|
+| The weaker model | 71.6% | 84.5% | 89.7% |
+| The stronger model | 91.4% | 91.4% | 82.8% |
+
+A review pass helped the weaker writer a lot. A reviewer weaker than the writer did harm: 13 regressions against 3 fixes.
+
+Size matters too. On real bug-fix pull requests the best LLM reviewer in one study scored F1 0.066, against 0.847 on synthetic samples. The paper calls diff size the dominant predictor: F1 fell from 0.657 on diffs under 10 lines to 0.043 on diffs over 150. Most of the small diffs were synthetic and most of the large ones real, so size and realism are mixed in that number.[^19]
+
+The research found no test of my setup, a builder plus a separate reviewer, against a builder with a self-review turn at equal tokens. What the evidence supports is a reviewer that is at least as strong as the builder, sees a small diff and the requirement, and runs after the tests.
+
+My builder and reviewer run the same model. In the cross-model study above, a same-model review was worth 12.9 points for one model and nothing for the other. So by these numbers, the part I can defend is narrower than "independence": the review is a step in code that the builder can't skip, and the builder's transcript never reaches the reviewer. The reviewer gets the task, the diff, the check's output, and the builder's short report, marked as claims to check.
+
+I also have a number of my own now. The system's event log keeps seven days, so the count covers every review verdict in it: 147 tasks in four projects, from November 27 to December 4.[^30]
+
+| Landed diff | Tasks | Sent back on the first review |
+|---|---|---|
+| 150 changed lines or fewer | 44 | 4 (9%) |
+| More than 150 changed lines | 103 | 14 (14%) |
+| All | 147 | 18 (12%) |
+
+The median task landed 256 changed lines, well past the size where the reviewers in that study found almost nothing. Mine kept finding things. Its notes on the 18 tasks it sent back break down like this: 9 named a defect in how the code behaves, 2 an acceptance check the change didn't meet, 2 a test that proved nothing or could fail at random, and 5 stale docs or comments. One of the defects was a loopback check that the hostname `127.evil.com` passed. Eight of the nine defects were in diffs over 150 lines. Sixteen of the 18 tasks passed on the second review, and two needed a third.
+
+The count has two limits. It shows what the reviewer found and nothing about what it missed. And the notes are taken as written: nobody tested each defect again.
+
+On November 28 I raised the reviewer's effort setting to high in three projects and kept the model. The two of them that ran tasks that week sent back 12 of 73. The project where the reviewer still runs at medium sent back 6 of 73. The projects differ, and the log has no week from before the change, so I can't credit that gap to the setting yet.
+
+The list of agents worth keeping is also longer than two. A subagent can read "tens of thousands of tokens or more" and hand back "often 1,000-2,000 tokens", which keeps the noise out of the main context.[^20] Narrower permissions are a reason. A cheaper model for simple reading is a reason. Those are the reasons behind my four edge agents.
+
+## Choreography or Orchestration for Agents?
+
+The terms come from microservices. In orchestration, an orchestrator "tells the participants what local transactions to execute". In choreography, each service reacts to events from the others, and nobody holds the whole flow.[^21]
+
+I said I often prefer choreography. The evidence says I had the wrong word for a right instinct.
+
+In coding, every decentralized design that won kept a deterministic centre: a task queue, file locks, a test oracle, or a judge. Anthropic built a 100,000-line C compiler with 16 parallel agents, and the author wrote "I don't use an orchestration agent"; the agents coordinated through lock files and a test suite.[^22] Cursor tried flat agents with locks and found that "twenty agents would slow down to the effective throughput of two or three". Its final design has planners, workers, and a judge.[^23]
+
+Parallel writers with nothing to coordinate through do badly. In the ParallACT benchmark, one agent given two contradictory requests passed 62% of the time. Two parallel agents that each knew only their own request passed 16%, and a message channel between them raised that to 20%. A coordinator model that saw both requests and delegated each one to a subagent got 58% at 1.58 times the single agent's cost. A plain sequential hand-off got 54% at 1.18 times.[^24] Nothing beat the single agent. Cognition gives the same rule for multi-agent systems: "writes stay single-threaded".[^7]
+
+In my own loop, the part I removed is the model in the middle. No LLM retells one worker's output to the next: the reviewer's notes go to the builder in full.
+
+My own loop is orchestration: claim, branch, check, review, and land run in that order, in code, with no model choosing the next step. Choreography starts around the loop. The loop publishes each step as an event and doesn't know who listens. A watchdog program reads those events and files each problem on the board as a task. A first-look agent starts when a run escalates. The board is the only place task state lives, so a task from the watchdog reaches the loop the same way mine do. Nobody dispatches the watchdog or the first-look agent. The release is the exception: it runs when I press a button.
+
+```mermaid alt="One task in my system. A board holds the task state. A loop written in plain code takes a ready task, has the builder agent write the change, runs the check command, sends the diff to the reviewer agent, and lands the change; a failed check and the reviewer's findings go back to the builder. The loop publishes its steps as events. A watchdog program reads the events and files each problem on the board as a task. A first-look agent starts when a run escalates." caption="Orchestration in code inside a task, choreography through events and the board around it."
+flowchart TD
+  B[(Board: the only task state)] -->|ready task| L
+  subgraph L[Loop, plain code]
+    direction TB
+    S1[Builder agent writes the change] --> S2[Run the check command]
+    S2 -->|fails| S1
+    S2 -->|passes| S3[Send the diff to the reviewer agent]
+    S3 -->|findings| S1
+    S3 -->|approved| S4[Land the change]
+  end
+  L -.->|step events| W[Watchdog program]
+  W -->|files a task| B
+  L -.->|escalated| F[First-look agent]
+```
+
+Outside coding the picture is different. In one study, a drone-search simulation, the authors' own peer protocol with no orchestrator earned 5.4% more task reward than a central LLM orchestrator at 5 agents and 59.5% more at 50, as the single orchestrator saturated. A plain shared buffer with no orchestrator did worse than both.[^25] With many agents and loosely coupled work, choreography won there, and only with a protocol for who talks to whom.
+
+## Is the Bureaucracy Real?
+
+The cost is measured. Across 2,124 runs of three coding agents, parallel subagents changed the resolution rate by between minus 11.9 and plus 2.3 points and used 1.41 to 3.31 times the tokens.[^26] In a second study, on randomly drawn tasks, they added 1 to 5 points at 2.6 to 3.8 times the cost, and at equal cost a single agent matched or beat them.[^27] Both papers report that the gain grows on long, hard tasks, and in the second one's longest runs the subagents ended ahead of the single agent at equal cost on two of three hard tasks.
+
+What I called bureaucracy has a more exact name in the research: interfaces nobody owns. A UCL team ran an eight-step chain. It succeeded in 9 of 10 runs with two and with four agents, and failed 10 of 10 with eight, one step per agent, always at a convention no agent owned. Their line: "Talking more did not close an interface that nobody owned."[^28] In three role-based coding systems, 113 of 150 analysed failures (75.3%) were the coder misreading the planner's free-text plan. The failures came from a robustness test: tasks the systems had solved, reworded without a change of meaning.[^29]
+
+Every role you add to a chain adds a handoff. A handoff with no owner and no artifact you can check is a place to fail.
+
+One thing the research found no measurement of: the share of tokens that a planner, an architect, and a QA agent spend talking to each other. I still call it bureaucracy. I can't call it a measured fact.
+
+## Are Role-Based Agent Teams Going Away?
+
+The team of roles is an idea from 2023. MetaGPT states its philosophy in the README as `Code = SOP(Team)`: give each model a job title and pass documents down the line, from product manager to architect to engineer to tester.[^1] ChatDev ran a whole virtual software company the same way.
+
+Look at where the role frameworks are now. Microsoft archived AutoGen on November 20, 2026, and sends new users to its Agent Framework.[^2] ChatDev 2.0 labels the role company "ChatDev 1.0 (Legacy)".[^3] BMAD, a method built on persona agents, shipped v7.0.0 on November 29 as "a ground-up rebuild on the open Agent Skills format".[^4]
+
+The vendors moved too. Anthropic wrote in October that deployments "benefited from folding routers, planners, and domain subagents into the main agent loop", and that subagents stay "effective at verification, parallel work, and modular permissioning".[^5] OpenAI's guide says to "maximize a single agent's capabilities first".[^6] Cognition, ten months after "Don't Build Multi-Agents", says multi-agent systems work best "when writes stay single-threaded and the additional agents contribute intelligence rather than actions".[^7]
+
+None of that is a measurement. Anthropic sells the skills mechanism and gave no numbers for its comparison. CrewAI, which still sells role-based crews, had 2.5 million PyPI downloads last month.[^8] Role teams are alive. But three of the best-known role frameworks changed course in one year.
+
+## Skills vs Subagents: The Short Version
+
+```mermaid alt="Decision flow for one role in an agent system. Does the step have one correct way? Yes: plain code. No: does it need a boundary, meaning an independent verdict, its own context, narrower tools, or a cheaper model? Yes: a separate agent. No: does it carry project-specific knowledge the model can't work out alone? Yes: a skill, called on purpose. No: delete the role." caption="Skill, code, or a separate agent."
+flowchart TD
+  Q1{One correct way to do it?} -->|yes| C[Plain code]
+  Q1 -->|no| Q2{Needs a boundary?}
+  Q2 -->|yes| A[Separate agent]
+  Q2 -->|no| Q3{Project knowledge the model lacks?}
+  Q3 -->|yes| S[Skill, called on purpose]
+  Q3 -->|no| D[Delete the role]
+  classDef hot stroke-width:3px
+  class S hot
+```
+
+- Put every step with one correct way in code: claim, branch, test, merge, release.
+- Start every other role as a skill. Give it its own agent only when you can name the boundary: an independent verdict, noisy reading you want out of the main context, narrower permissions, or a cheaper model.
+- Keep one writer. No parallel writers on files that depend on each other.
+- Keep the reviewer separate when it is at least as strong as the builder, sees a small diff, and runs after the tests. Make the review a step in code.
+- Coordinate through code and shared state. Give every handoff an owner and an artifact you can check.
+- Delete any role that exists only to carry a persona.
+- Then measure. Anthropic's advice is to fold one subagent at a time and "keep it as a subagent only if the folded version scores worse".[^5]
+
+If you're deciding which of your agents should exist at all, that's the kind of work I do: [get in touch](/about/).
+
+[^1]: https://github.com/FoundationAgents/MetaGPT (README, checked 2026-12-04)
+[^2]: https://github.com/microsoft/autogen (repository banner, checked 2026-12-04)
+[^3]: https://github.com/OpenBMB/ChatDev (README, ChatDev 2.0 released 2026-01-07)
+[^4]: https://github.com/bmad-code-org/BMAD-METHOD/blob/main/CHANGELOG.md (v7.0.0, 2026-11-29)
+[^5]: Anthropic, "Building agents: When to fold subagents into your main agent loop," https://claude.com/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop (2026-10-22; a vendor article with no published numbers for the comparison)
+[^6]: OpenAI, "A Practical Guide to Building AI Agents," https://openai.com/business/guides-and-resources/a-practical-guide-to-building-ai-agents/
+[^7]: Cognition, "Multi-Agents: What's Actually Working," https://cognition.com/blog/multi-agents-working (April 2026)
+[^8]: https://pypistats.org/packages/crewai (2,500,105 downloads in the last month, checked 2026-12-04)
+[^9]: "Expert Personas Improve LLM Alignment but Damage Accuracy: Bootstrapping Intent-Based Persona Routing with PRISM," https://aclanthology.org/2026.emnlp-main.14.pdf (EMNLP 2026; six small open-weight models; the open-ended tasks are MT-Bench, scored by a judge model: gains in writing, roleplay, reasoning, extraction and STEM, losses in math, humanities and coding, the last by 0.65 points of 10; a safety persona also refused more attacks)
+[^10]: "Prompting Science Report 4: Playing Pretend: Expert Personas Don't Improve Factual Accuracy," https://arxiv.org/abs/2512.05858 (preprint)
+[^11]: https://code.claude.com/docs/en/sub-agents and https://code.claude.com/docs/en/skills
+[^12]: Piriyakulkij et al., "Subagents vs Agent Skills: Executing Reusable Knowledge for Long-Horizon Agentic Tasks," https://arxiv.org/abs/2609.09233 (preprint, 2026-09-07)
+[^13]: "SkillsBench: Benchmarking How Well Agent Skills Work Across Diverse Tasks," https://arxiv.org/abs/2602.12670 (preprint, v4, June 2026; 18 model and harness configurations, self-written skills tested on three)
+[^14]: "SWE-Skills-Bench: Do Agent Skills Actually Help in Real-World Software Engineering?" https://arxiv.org/abs/2603.15401 (preprint, v2, 2026-10-27; 3,920 paired runs)
+[^15]: "Lost in Implicit Routing: How LLM Agents Fail to Load Relevant Skills at Scale," https://arxiv.org/abs/2610.18522 (preprint, October 2026)
+[^16]: Vercel, "AGENTS.md outperforms skills in our agent evals," https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals
+[^17]: "Cross-Context Review: Improving LLM Output Quality by Separating Production and Review Sessions," https://arxiv.org/abs/2603.12123 (single-author preprint, v2, one model)
+[^18]: "Cross-Model LLM Code Review: Should you use Claude to review Codex or vice versa?" https://arxiv.org/abs/2607.21656 (KDD 2026 workshop; GPT-5.5 Codex and Claude Opus 4.7, static review)
+[^19]: "Bigger Isn't Always Better: A Comparative Evaluation of LLMs for Automated Code Review," https://arxiv.org/abs/2606.15689 (preprint; 100 synthetic samples and 50 real pull requests; the diff-size figures are one model, Claude Haiku 4.5, on both sets together; one of the three authors works at a code review product)
+[^20]: Anthropic, "Effective context engineering for AI agents," https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
+[^21]: Chris Richardson, "Pattern: Saga," https://microservices.io/patterns/data/saga.html
+[^22]: Anthropic, "Building a C compiler with parallel Claudes," https://www.anthropic.com/engineering/building-c-compiler (February 2026; about 2,000 sessions and $20,000)
+[^23]: Cursor, "Scaling long-running autonomous coding," https://cursor.com/blog/scaling-agents (January 2026)
+[^24]: "Decentralized Multi-Agent Coordination and Communication in Shared Codebases," https://arxiv.org/abs/2611.00314 (preprint, submitted 2026-10-30; the ParallACT benchmark, 155 instances, pairs of agents only; the figures here are Claude Opus 4.8 on its 50 contradictory pairs; across six open-weight setups the sequential hand-off tied the single agent at 60% on average and the unaware pair got 19%)
+[^25]: "Proxifield: Decentralized Multi-Agent Communication through Semantic Proximity," https://arxiv.org/abs/2609.20889 (preprint from Distyl AI, which tests its own protocol; a drone-search simulation and HiddenBench, no coding tasks; the team-size result is from the simulation)
+[^26]: "When Sub-Agents Work in Parallel: The Promises and Pitfalls of Dynamic Concurrency in Long-Horizon Coding Tasks," https://arxiv.org/abs/2610.10263 (preprint, 2026-10-07)
+[^27]: "When Are Parallel Subagents Effective for Coding? An Empirical Study on Repository Construction," https://arxiv.org/abs/2611.33893 (preprint, 2026-11-25)
+[^28]: "When Agents Coordinate: Measuring Coordination in Multi-Agent AI Coding," https://arxiv.org/abs/2608.16801 (preprint, 2026-08-17; synthetic tasks, one model, ten runs per configuration)
+[^29]: "Understanding and Bridging the Planner-Coder Gap: A Systematic Study on the Robustness of Multi-Agent Systems for Code Generation," https://arxiv.org/abs/2510.10460 (preprint, 2025; older models, a share of analysed failures and not a failure rate)
+[^30]: My own count from the system's event log, with no control group. A diff's size is the lines added plus the lines deleted at the merge, with tests and docs, so it includes the fixes of later review rounds.
