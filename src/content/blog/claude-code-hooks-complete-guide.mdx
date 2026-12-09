@@ -2,7 +2,7 @@
 title: "Claude Code Hooks: Events, Exit Code 2, Examples, and Common Errors"
 description: "Claude Code hooks guide: all 33 lifecycle events, exit code 2 blocking, PreToolUse examples, the stop_hook_active trap, and what common hook errors mean."
 date: 2026-05-26
-updated: 2026-11-27
+updated: 2026-12-09
 image: /content/images/covers/claude-code-hooks-complete-guide.png
 authors:
   - jack-klimov
@@ -171,19 +171,19 @@ exit 0
 
 A lot of people land here by pasting a hook error into Google. These are the messages Claude Code 2.1.332 prints, word for word, and what each one wants from you.
 
-**`A hook blocked the turn from ending 9 consecutive times—overriding and ending turn.`**
+### `A hook blocked the turn from ending 9 consecutive times—overriding and ending turn.`
 
 The message goes on: "For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit." Your `Stop` or `SubagentStop` hook blocked the turn from ending nine times in a row. The cap is 8 by default, so the ninth block ends the turn anyway. The fix is the `stop_hook_active` check from the footguns above: when the field is `true`, exit 0. Raise `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` only when your gate really needs more rounds.
 
-**`UserPromptSubmit hook error: Failed with non-blocking status code: /bin/sh: 1: node: not found`**
+### `UserPromptSubmit hook error: Failed with non-blocking status code: /bin/sh: 1: node: not found`
 
 The event name changes (`PreToolUse`, `Stop`), the shape doesn't. The hook exited with a code other than 0 or 2, so Claude Code treats it as a non-blocking error: it shows the hook's stderr and carries on. The stderr tells you why. In this one, the shell that ran the hook had no `node` on its `PATH`, which happens when node comes from nvm or another version manager set up in your interactive profile. Put the absolute path to `node` in the hook command.
 
-**`Stop hook blocking error from command "..."`**
+### `Stop hook blocking error from command "..."`
 
 Not a bug. Your `Stop` hook exited 2, and Claude Code passed its stderr to the model as the reason to keep working. If it shows up on every turn, the hook's condition is always true. Test the script outside Claude Code: pipe a sample payload into it and check the exit code.
 
-**`hook JSON output failed validation`**
+### `hook JSON output failed validation`
 
 The hook printed JSON to stdout, and it didn't match the output schema for that event. Check each field against the docs for that one event: a field that `PreToolUse` takes isn't always valid for `Stop`.
 

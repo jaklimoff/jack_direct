@@ -2,7 +2,7 @@
 title: "Claude Code SKILL.md Frontmatter: Every Field Explained"
 description: "Claude Code SKILL.md frontmatter reference: all 20 fields, the context: fork and agent pair, body templating, and the bugs you'll hit in practice."
 date: 2026-04-26
-updated: 2026-11-27
+updated: 2026-12-09
 image: /content/images/covers/every-knob-in-a-claude-code-skill-md.png
 authors:
   - jack-klimov
@@ -21,6 +21,23 @@ You think SKILL.md has four fields. It has twenty. And the field engineers keep 
 Treat the frontmatter as a control surface. Most authors wire up `name`, `description`, maybe `allowed-tools`, then ship. The other seventeen knobs sit unwired. Two of them turn a skill from "a slash command with bundled files" into a real isolated subagent task that ships with its own permission boundary and model selection.
 
 This post walks every knob. Which ones matter. Which ones are folklore. Which ones have shipped bugs you'll hit on day one.
+
+## What Is Frontmatter in a Claude Code SKILL.md?
+
+Frontmatter is the YAML block between the two `---` lines at the top of a `SKILL.md` file. Everything below the closing `---` is the body: the instructions Claude follows once the skill runs. The frontmatter is settings, not instructions.
+
+```yaml
+---
+name: pr-review
+description: Review the current branch's diff for bugs before a pull request.
+allowed-tools:
+  - Read
+  - Bash(git diff:*)
+---
+Review the diff from `git diff main...HEAD` and list the bugs you find.
+```
+
+Claude Code reads the frontmatter first. `name`, `description` and `when_to_use` go into Claude's context at session start, about 100 tokens a skill, and that's all Claude sees when it decides whether to use the skill. The body loads only when the skill runs. The other fields decide who can call the skill, which tools it gets without a prompt, which model runs it, and whether it runs as a forked subagent.
 
 ## What Fields Does a Claude Code SKILL.md Actually Support?
 
@@ -228,11 +245,11 @@ The name trap: still real, but louder. Claude Code no longer requires `name:` to
 
 Many searches that land on this page are an error message pasted whole. These are the ones Claude Code 2.1.332 prints, word for word, and what each one wants from you.
 
-**`No frontmatter block found. Add YAML frontmatter between --- delimiters at the top of the file to set description and other metadata.`**
+### `No frontmatter block found. Add YAML frontmatter between --- delimiters at the top of the file to set description and other metadata.`
 
 `claude plugin validate` found no `---` block at the top of SKILL.md and flags it as a warning. Add the block anyway: `description` is the trigger signal from the identity knobs above, and without the block you don't control it. The usual cause is text above the first `---`, a `# Title` heading most often, or a closing `---` that's missing. A skill served by an MCP server fails the same check with a different message: `the file has no frontmatter block: it must open with a "---" line and close with another`.
 
-**`Frontmatter must be a YAML mapping (key: value pairs), got an array.`**
+### `Frontmatter must be a YAML mapping (key: value pairs), got an array.`
 
 The block is there, but YAML reads it as a list. One dash in front of the first key is enough to cause it. For a skill from an MCP server the same problem reads `the frontmatter is empty or is not a YAML mapping`.
 
@@ -252,7 +269,7 @@ description: Use when writing release notes.
 ---
 ```
 
-**A `description` over 1,024 characters**
+### A `description` over 1,024 characters
 
 The open spec caps `description` at 1,024 characters. In 2.1.332, `claude plugin validate` passes an 1,100-character description without a warning, so the cap bites later, when you upload the skill to claude.ai or the Skills API. Trim it before that. The live listing cuts `description` plus `when_to_use` at 1,536 characters anyway, so the extra text was never doing much.
 
