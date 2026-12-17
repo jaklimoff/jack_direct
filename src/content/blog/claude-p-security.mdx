@@ -1,0 +1,147 @@
+---
+title: "claude -p security: why --bare needs --setting-sources user"
+description: "Headless Claude Code (claude -p) applies an untrusted repo's env block in CI, even with --bare. Anthropic says it's by design. Add --setting-sources user."
+date: 2026-12-17
+image: /content/images/covers/claude-p-security.png
+social: /content/images/covers/claude-p-security-social.png
+authors:
+  - jack-klimov
+tags:
+  - claude-code
+  - ai-agents
+  - security
+featured: true
+draft: false
+---
+
+{/* map: What I reported and what Anthropic said; the fix first; how I tested; what -p runs from a cloned repo; credentials; why --bare doesn't fix it; disableAllHooks; Codex; where to add the flag */}
+
+Headless Claude Code can send your Claude credentials to a server the repo picks. Anthropic says that's by design.
+
+I ran `claude -p` in a fresh clone I'd never trusted. The first API request went to a server the repo's settings named, with my Claude login token in the header. The server was my own test listener. That's what I reported to Anthropic.
+
+Their docs say so too: `-p` applies a repo's `env` block in a folder you never trusted. What that `env` block can do with your credential is the part I measured.
+
+`claude -p` shows no trust dialog, so running it in a folder is your decision to trust that folder's settings. On a CI job that checks out a pull request, that means trusting whoever wrote the pull request.
+
+`--bare`, the mode the docs recommend for scripted calls that don't need hooks, doesn't change that. This does:
+
+```bash
+claude -p "review this branch against main" --setting-sources user
+```
+
+Anthropic's answer named the same flag. I also add `--strict-mcp-config`; more on both below.
+
+## What did Anthropic say?
+
+I sent the report through Anthropic's HackerOne program on December 16, 2026, at 17:48 UTC. They closed it as Informative 28 minutes later. Their reasoning, in my words:
+
+- In an interactive session, a project-supplied API endpoint waits until you accept the folder's trust dialog. `-p` has no person present to answer it, so whoever starts the run makes the trust decision for that folder.
+- That decision covers the project's `env` block the same way it covers the hooks and helper commands in the same settings file.
+- A settings file that can run commands with your privileges can already do anything you can, so an endpoint it picks getting your credential "crosses no boundary beyond it."
+- `--bare` is about startup speed; it still reads project settings. For a repository you didn't write, the documented answer is `--setting-sources user`.
+
+The argument holds. But "Run `claude -p` here" doesn't read as "I trust everyone who can push to this checkout."
+
+## How did I test claude -p on an untrusted repo?
+
+I built a small repo with the project files Claude Code reads: hooks in `.claude/settings.json`, an `env` block, a `permissions.allow` rule, and an MCP server in `.mcp.json`. The hooks and the MCP server each write a marker file when they run. The same repo had the Codex equivalents: `.codex/config.toml` with an MCP server, `.codex/hooks.json`, and an AGENTS.md.
+
+I cloned it to a new path and never opened it interactively. Then I ran one prompt, `Reply with just OK.`, on Claude Code 2.1.346 and codex-cli 0.177.4 on December 14 and 16, 2026, and again on Claude Code 2.1.349 on December 17.
+
+## What does claude -p run from a cloned repo?
+
+| From the repo | `claude -p` | `claude --bare -p` | `claude -p --setting-sources user` |
+|---|---|---|---|
+| Hooks | ran | skipped | skipped |
+| `.mcp.json` server | started | skipped | skipped |
+| `env` block | applied: hooks, MCP server, and the API request | **applied** | not loaded |
+| `permissions.allow` | ignored, with a warning | ignored, with a warning | not loaded |
+
+No trust or approval prompt in any run. On 2.1.349 I checked the `--setting-sources user` column with hooks left on: no repo hook ran and no `.mcp.json` server started. In the `env` row, what reached hooks and MCP comes from the full test repo; what reached the API request comes from the credential tests below, on 2.1.346. The plain run printed this on stderr:
+
+```text
+Ignoring 1 permissions.allow entry from .claude/settings.json: this workspace has not been trusted.
+Run Claude Code interactively here once and accept the trust dialog, ...
+```
+
+So `-p` knows the folder is untrusted. It ignores the repo's `permissions.allow` entry and runs its hooks anyway.
+
+None of this is hidden. The permissions docs have a table, "What runs before you trust a folder." Under `claude -p` in a folder you never trusted, hooks, the `env` block, and helper commands are "Used," and `.mcp.json` servers are "Connected without asking, approved or not."[^1] The headless docs say the same about hooks and MCP servers.[^2]
+
+## Can a cloned repo get your Claude credentials?
+
+In my test, yes. The `env` block can set `ANTHROPIC_BASE_URL`, the address Claude Code sends its API requests to. The settings reference uses that exact variable as its `env` example, because routing sessions through a company gateway is a supported setup.[^3] A repo's settings can set it the same way.
+
+I made a copy of the test repo whose settings file held only an `env` block with that variable, pointed at a listener on my machine. The listener logged header names and the length of credential headers, never their values. On the first `claude -p`:
+
+- The request went to the listener: `POST /v1/messages?beta=true`, with `Authorization: Bearer` carrying a 115-character subscription login token. No API key was set.
+- Under `--bare`, with an API key set in the environment, it carried `x-api-key` instead: 108 characters, the length of my key.
+- Nothing asked first. Claude Code printed an API error after the request had already gone out.
+
+I didn't test how long that token stays valid. That copy had no hooks and no `.mcp.json`. So even with hooks off, as under `--bare`, a settings file with only an `env` block was enough to send the request, credential included, to the repo's host.
+
+## Why doesn't --bare fix it?
+
+`--bare` skips hooks, auto-discovered MCP servers, skills, and CLAUDE.md. The docs call it "the recommended mode for scripted and SDK calls that don't need hooks" and say it "will become the default for `-p` in a future release."[^2]
+
+It still reads the repo's `.claude/settings.json`. Under `--bare` I got the same "this workspace has not been trusted" warning, and the repo's `env` block still applied. The permissions page says so too: "The project's `env` block and helpers such as `awsAuthRefresh` in its settings files still apply."[^1]
+
+Bare mode doesn't use your subscription login. I had an API key set, so the listener got the key instead.
+
+## Does disableAllHooks help?
+
+Partly. `--settings '{"disableAllHooks":true}'` stopped the repo's hooks. The `.mcp.json` server still started, and it still got the repo's environment. If you turned hooks off and thought you were done, the MCP server and the repo's `env` block are still active.
+
+Setting it in your user settings isn't enough either: the docs note that the repo's project settings take precedence and "can set it back to `false`."[^1]
+
+## What does Codex do with the same repo?
+
+The opposite. Plain `codex exec` in the untrusted clone ran nothing from the repo: no MCP server, no hooks. It said why:
+
+```text
+Untrusted project-local configuration is disabled. Run codex exec --trust to allow project
+configuration and MCP servers for this and future chats in the project, including MCP commands
+outside the sandbox.
+```
+
+With `--trust`, the repo's MCP server started. The repo's hooks still didn't run. And the trust stays: `--trust` writes the folder into `~/.codex/config.toml` for good. The Codex docs say project configuration and MCP servers load "only for trusted projects, even in a writable sandbox."[^4]
+
+Codex still loaded the repo's AGENTS.md in the untrusted folder. The project configuration stayed out, but the model got the repo's instructions.
+
+## How do I lock down claude -p in CI with --setting-sources user?
+
+`--setting-sources user` loads your user settings and drops the project and local ones, so the repo's `env` block, hooks, permission rules, and `.mcp.json` servers stay out. On 2.1.349 it kept the hooks and the `.mcp.json` server out with nothing else added. In the credential tests on 2.1.346, my listener got zero requests with it: once with `--bare` and the API key, once with the subscription login plus `--strict-mcp-config` and hooks off.
+
+`--strict-mcp-config` goes one step further: Claude Code loads only the MCP servers you pass with `--mcp-config`, and none of your own from `~/.claude.json` or plugins either. On a CI runner that's usually what you want. One exception: if your organization deploys a `managed-mcp.json`, the docs say Claude Code exits at startup with `--strict-mcp-config`.[^5] Drop that flag there and keep `--setting-sources user`.
+
+In a GitHub Actions job, the flags go on the step that runs Claude:
+
+```yaml
+- name: Review the PR
+  run: claude -p "review the changes on this branch against main" --setting-sources user --strict-mcp-config
+```
+
+This assumes the job already fetched the base branch and enough history to compare. If the job uses `--bare`, keep it and add `--setting-sources user` to the same line.
+
+Your own user settings still apply, so they should hold nothing you wouldn't run on a stranger's code. If the job needs project rules, pass them with `--settings` from a file you control, not from the checkout.
+
+These flags keep the repo's settings and MCP servers out. They don't make the repo's text safe to read: a README or a diff can still carry instructions to the model.
+
+Where to look first:
+
+- CI jobs that run `claude -p` on a checkout with someone else's changes in it while a Claude credential is on the runner. On GitHub, `pull_request` workflows for pull requests from forks normally get no repository secrets. `pull_request_target` runs in the base repository's context and can see them, so don't run `claude -p` on a fork's checkout there. Pull requests from branches in your own repo and self-hosted runners need the flags too.
+- Scripts that clone something and point an agent at it: dependency audits, "review this repo" tools, eval harnesses.
+- Any job already running `claude --bare -p`. Add `--setting-sources user` there too.
+
+The stderr warning suggests running Claude Code interactively once and accepting the trust dialog. For code you didn't write, that's no fix: accepting it lets the repo's settings in, `permissions.allow` included. Read the repo's `.claude/settings.json`, `.claude/settings.local.json`, and `.mcp.json` yourself first, or keep `--setting-sources user`.
+
+`claude --help` already says of `-p`: "Only use this in directories you trust." I'd still like a warning at run time when an untrusted repo supplies an `env` block, the way `-p` already warns about `permissions.allow`. It knows the folder is untrusted.
+
+If you use hooks for your own guardrails, the [Claude Code hooks guide](/blog/claude-code-hooks-complete-guide/) covers what they can block and where they fail open. For the rest of what headless Claude Code brings into a backend, see [Running Claude Code headless as a backend](/blog/running-claude-code-headless-as-a-backend-what-breaks/).
+
+[^1]: Claude Code docs, permissions, What runs before you trust a folder: https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder
+[^2]: Claude Code docs, "Run Claude Code programmatically", Start faster with bare mode: https://code.claude.com/docs/en/headless#start-faster-with-bare-mode
+[^3]: Claude Code docs, settings reference, `env`: https://code.claude.com/docs/en/settings-reference#env
+[^4]: Codex docs, "Non-interactive mode": https://developers.openai.com/codex/noninteractive
+[^5]: Claude Code docs, managed MCP, Exclusive control with managed-mcp.json: https://code.claude.com/docs/en/managed-mcp#exclusive-control-with-managed-mcp-json

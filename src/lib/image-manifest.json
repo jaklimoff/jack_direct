@@ -138,5 +138,10 @@
     "width": 2400,
     "height": 1260,
     "webp": "/content/images/covers/wild-west-of-ai-protocols.webp"
+  },
+  "/content/images/covers/claude-p-security.png": {
+    "width": 1672,
+    "height": 941,
+    "webp": "/content/images/covers/claude-p-security.webp"
   }
 }
